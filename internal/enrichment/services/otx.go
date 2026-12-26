@@ -19,7 +19,7 @@ const (
 // response models but the SourceMetadata is included in sources[]).
 type otxRaw struct {
 	PulseInfo struct {
-		Count  int `json:"count"`
+		Count  *int `json:"count"`
 		Pulses []struct {
 			Name string `json:"name"`
 		} `json:"pulses"`
@@ -70,6 +70,9 @@ func FetchOTXIP(apiKey, ip string) (interface{}, models.SourceMetadata) {
 		return nil, meta
 	}
 
+	if raw.PulseInfo.Count == nil {
+		meta.Outcome = "no_analysis"
+	}
 	meta.Success = true
 	return &raw, meta
 }
@@ -98,6 +101,9 @@ func FetchOTXDomain(apiKey, domain string) (interface{}, models.SourceMetadata) 
 		return nil, meta
 	}
 
+	if raw.PulseInfo.Count == nil {
+		meta.Outcome = "no_analysis"
+	}
 	meta.Success = true
 	return &raw, meta
 }

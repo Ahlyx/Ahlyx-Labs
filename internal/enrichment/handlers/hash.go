@@ -56,8 +56,7 @@ func NewHashHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
 
 		go func() {
 			defer wg.Done()
-			// MalwareBazaar key is optional; pass empty string if not configured.
-			result, meta := services.FetchMalwareBazaar("", hash)
+			result, meta := services.FetchMalwareBazaar(cfg.MalwareBazaarKey, hash)
 			mu.Lock()
 			mb = result
 			sources = append(sources, meta)
@@ -75,14 +74,10 @@ func NewHashHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
 
 		wg.Wait()
 
-		// IsKnownGood: CIRCL found the hash and its trust level marks it good.
-		isKnownGood := false
-		if circl != nil &&
-			circl.Found != nil && *circl.Found &&
-			circl.KnownGood != nil && *circl.KnownGood {
-			isKnownGood = true
+		var isKnownGood *bool
+		if circl != nil {
+			isKnownGood = circl.KnownGood
 		}
-
 		verdict := models.HashVerdict(vt, mb, circl, sources)
 		resp := models.HashResponse{
 			BaseResponse: models.BaseResponse{
@@ -98,7 +93,7 @@ func NewHashHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
 			MalwareBazaar: mb,
 			CIRCL:         circl,
 			IsMalicious:   ptr(verdict.IsMalicious),
-			IsKnownGood:   ptr(isKnownGood),
+			IsKnownGood:   isKnownGood,
 		}
 
 		data, err := json.Marshal(resp)

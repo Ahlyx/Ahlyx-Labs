@@ -185,6 +185,7 @@ type HashVTData struct {
 
 // MalwareBazaarData holds MalwareBazaar file intelligence data.
 type MalwareBazaarData struct {
+	Found     bool     `json:"found"`
 	FileName  *string  `json:"file_name"`
 	FileType  *string  `json:"file_type"`
 	FileSize  *int64   `json:"file_size"`

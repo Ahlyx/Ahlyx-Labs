@@ -23,7 +23,8 @@ assert.deepEqual(JSON.parse(JSON.stringify(ui.urlControlState('url', true))), {
 }, 'URL tab alone reveals enabled active submission');
 
 const labels = {
-    clean: '✓ CLEAN',
+    unknown: 'UNKNOWN - INSUFFICIENT EVIDENCE',
+    no_detections: 'NO DETECTIONS',
     low: '⚑ LOW RISK',
     medium: '⚠ MEDIUM RISK',
     review: 'REVIEW — MIXED SIGNALS',
@@ -34,6 +35,10 @@ for (const [tier, label] of Object.entries(labels)) {
     assert.equal(ui.labelForTier(tier), label, `${tier} has the canonical label`);
 }
 
+assert.equal(ui.getVerdict({}).tier, 'unknown');
+assert.equal(ui.getVerdict({ threat_tier: 'clean', threat_score: 0 }).score, null);
+assert.equal(ui.getVerdict({ verdict: { tier: 'no_detections' } }).tier, 'no_detections');
+assert.equal(ui.labelForTier('clean'), labels.unknown);
 const museDomain = ui.getVerdict({
     verdict: { tier: 'review', score: null, is_malicious: false }
 });

@@ -20,6 +20,7 @@ type urlRequest struct {
 }
 
 func NewURLHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
+	var jobs services.URLScanJobs
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		r.Body = http.MaxBytesReader(w, r.Body, maxURLRequestBodyBytes)
@@ -40,7 +41,8 @@ func NewURLHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
 			return
 		}
 
-		cacheKey := "url:" + targetURL
+		active := cfg.URLScanActiveSubmission && request.SubmitURLScan
+		cacheKey := urlCacheKey(targetURL, active)
 		if cached, ok := cache.Get(cacheKey); ok {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write(cached)
@@ -58,6 +60,7 @@ func NewURLHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
 			sources []models.SourceMetadata
 		)
 
+		var pending bool
 		wg.Add(2)
 
 		go func() {
@@ -69,12 +72,13 @@ func NewURLHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
 			mu.Unlock()
 		}()
 
-		if cfg.URLScanActiveSubmission && request.SubmitURLScan {
+		if active {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				result, meta := services.FetchURLScan(cfg.URLScanKey, targetURL, cfg.URLScanVisibility)
+				result, meta := jobs.Fetch(r.Context(), cfg.URLScanKey, targetURL, cfg.URLScanVisibility)
 				mu.Lock()
+				pending = meta.Outcome == "pending"
 				urlscan = result
 				sources = append(sources, meta)
 				mu.Unlock()
@@ -114,7 +118,10 @@ func NewURLHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
 			writeError(w, http.StatusInternalServerError, "failed to encode response")
 			return
 		}
-		cache.Set(cacheKey, data, sources)
+		// Pending scans must be eligible for retrieval before the partial cache expires.
+		if !pending {
+			cache.Set(cacheKey, data, sources)
+		}
 		if shared.ShouldLogQueryTelemetry(r) {
 			tier, malicious := verdict.QueryLogValues()
 			shared.LogQuery("enrichment", "url", tier, malicious, len(sources), int(time.Since(start).Milliseconds()), 0, 0)
@@ -130,4 +137,11 @@ func NewURLHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
 func DeprecatedURLHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeError(w, http.StatusGone, "URL enrichment now requires POST /api/v1/url with a JSON body")
+}
+
+func urlCacheKey(target string, active bool) string {
+	if active {
+		return "url:active:" + target
+	}
+	return "url:passive:" + target
 }

@@ -2,44 +2,30 @@ package models
 
 // IPThreatTiers, weakest to strongest.
 const (
-	TierClean    = "clean"
-	TierLow      = "low"
-	TierMedium   = "medium"
-	TierReview   = "review"
-	TierHigh     = "high"
-	TierCritical = "critical"
+	TierClean        = "clean" // Legacy wire value.
+	TierReview       = "review"
+	TierUnknown      = "unknown"
+	TierNoDetections = "no_detections"
+	TierLow          = "low"
+	TierMedium       = "medium"
+	TierHigh         = "high"
+	TierCritical     = "critical"
 )
 
-// ScoreIPThreat combines AbuseIPDB and VirusTotal signal into a single
-// 0-100 composite score and tier, so a weak single-source hit (e.g. 2/57
-// VT engines) doesn't render identically to overwhelming, corroborated
-// evidence (e.g. AbuseIPDB maxed out with 1,000+ reports).
-//
-// AbuseIPDB is weighted higher (0.6) than VirusTotal's detection ratio
-// (0.4) because it reflects observed abuse reports rather than static
-// signature matching, then report volume and Tor status apply as
-// evidence-strength modifiers on top of the base score.
-func ScoreIPThreat(abuse *AbuseData, vt *VTIPData, isTor bool) (int, string) {
+// ScoreIPThreat retains the historical blend as a triage heuristic only.
+// Report volume and Tor membership are context, not independent detections.
+func ScoreIPThreat(abuse *AbuseData, vt *VTIPData, _ bool) (int, string) {
 	var abuseComponent, vtComponent float64
-	haveAbuse := abuse != nil && abuse.AbuseScore != nil
+	haveAbuse := abuse != nil && abuse.AbuseScore != nil && *abuse.AbuseScore >= 0 && *abuse.AbuseScore <= 100
 	haveVT := false
 
 	if haveAbuse {
 		abuseComponent = float64(*abuse.AbuseScore)
 	}
 
-	if vt != nil && vt.MaliciousVotes != nil {
-		total := *vt.MaliciousVotes
-		if vt.HarmlessVotes != nil {
-			total += *vt.HarmlessVotes
-		}
-		if vt.SuspiciousVotes != nil {
-			total += *vt.SuspiciousVotes
-		}
-		if vt.UndetectedVotes != nil {
-			total += *vt.UndetectedVotes
-		}
-		if total > 0 {
+	if vt != nil && validCounts(vt.MaliciousVotes, vt.HarmlessVotes, vt.SuspiciousVotes, vt.UndetectedVotes) {
+		total := *vt.MaliciousVotes + *vt.HarmlessVotes + *vt.SuspiciousVotes + *vt.UndetectedVotes
+		if total > 0 && (*vt.MaliciousVotes > 0 || *vt.HarmlessVotes > 0) {
 			haveVT = true
 			vtComponent = float64(*vt.MaliciousVotes) / float64(total) * 100
 		}
@@ -54,22 +40,11 @@ func ScoreIPThreat(abuse *AbuseData, vt *VTIPData, isTor bool) (int, string) {
 	case haveVT:
 		score = vtComponent
 	default:
-		return 0, TierClean
-	}
-
-	if haveAbuse && abuse.TotalReports != nil {
-		switch {
-		case *abuse.TotalReports >= 1000:
-			score += 15
-		case *abuse.TotalReports >= 100:
-			score += 5
+		if vt != nil && (positive(vt.MaliciousVotes) || positive(vt.SuspiciousVotes)) {
+			return 0, TierReview
 		}
+		return 0, TierUnknown
 	}
-
-	if isTor {
-		score += 10
-	}
-
 	if score > 100 {
 		score = 100
 	}
@@ -87,10 +62,16 @@ func ScoreIPThreat(abuse *AbuseData, vt *VTIPData, isTor bool) (int, string) {
 		tier = TierHigh
 	case rounded >= 25:
 		tier = TierMedium
-	case rounded >= 10:
+	case score > 0:
 		tier = TierLow
 	default:
-		tier = TierClean
+		tier = TierUnknown
+		if haveAbuse && haveVT {
+			tier = TierNoDetections
+		}
+		if vt != nil && (positive(vt.MaliciousVotes) || positive(vt.SuspiciousVotes)) {
+			tier = TierReview
+		}
 	}
 
 	return rounded, tier

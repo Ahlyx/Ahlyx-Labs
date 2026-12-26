@@ -119,6 +119,7 @@ async function performSearch(value, type) {
         else if (type === 'url') {
             endpoint = `${API_BASE}/url`;
             const activeSubmission = urlscanActiveSubmission && document.getElementById('urlscanConsent').checked;
+            document.getElementById('urlscanConsent').checked = false;
             if (activeSubmission) {
                 if ((value.includes('?') || value.includes('#')) && !window.confirm('This URL contains a query or fragment that may include private data. Submit it to URLScan anyway?')) {
                     throw new Error('third-party URLScan submission cancelled');
@@ -217,7 +218,7 @@ function renderResults(data, type) {
     dot.className = 'verdict-dot';
     const label = document.createElement('span');
     label.textContent = verdict.score !== null
-        ? `${verdict.label} — ${verdict.score}/100`
+        ? `${verdict.label} — heuristic ${verdict.score}/100`
         : verdict.label;
     banner.appendChild(dot);
     banner.appendChild(label);
@@ -230,7 +231,10 @@ function renderResults(data, type) {
         data.sources.forEach(source => {
             const badge = document.createElement('span');
             badge.className = `source-badge ${source.success ? 'success' : 'failed'}`;
-            badge.textContent = source.source;
+            const outcome = { not_found: ' (no record)', no_analysis: ' (no analysis)' };
+            badge.textContent = source.outcome === 'pending'
+                ? 'URLScan pending - repeat with opt-in after 30 seconds'
+                : source.source + (source.success ? outcome[source.outcome] || '' : ' (unavailable)');
             if (!source.success && source.error) badge.title = source.error;
             sourcesRow.appendChild(badge);
         });
@@ -267,9 +271,8 @@ function createCard(title, rows) {
         valEl.className = `data-value ${style || ''}`;
         if (value === null || value === undefined) {
             valEl.classList.add('null');
-            valEl.textContent = 'null';
+            valEl.textContent = 'unknown';
         } else if (typeof value === 'boolean') {
-            valEl.classList.add(value ? 'threat' : 'safe');
             valEl.textContent = value.toString();
         } else if (Array.isArray(value)) {
             if (value.length === 0) {
@@ -309,7 +312,7 @@ function renderIPCards(data, grid) {
     if (data.abuse) {
         const score = data.abuse.abuse_score;
         grid.appendChild(createCard('ABUSE DATA', [
-            ['abuse_score', `${score}/100`, score >= 80 ? 'threat' : score >= 30 ? '' : 'safe'],
+            ['abuse_score', score == null ? null : `${score}/100`, score >= 80 ? 'threat' : score >= 30 ? '' : 'safe'],
             ['total_reports', data.abuse.total_reports],
             ['isp', data.abuse.isp],
             ['usage_type', data.abuse.usage_type],
@@ -320,8 +323,8 @@ function renderIPCards(data, grid) {
     if (data.virustotal) {
         grid.appendChild(createCard('VIRUSTOTAL', [
             ['malicious', data.virustotal.malicious_votes, data.virustotal.malicious_votes > 0 ? 'threat' : 'safe'],
-            ['harmless', data.virustotal.harmless_votes, 'safe'],
             ['suspicious', data.virustotal.suspicious_votes],
+            ['harmless', data.virustotal.harmless_votes, 'safe'],
         ]));
     }
     grid.appendChild(createCard('METADATA', [
@@ -367,8 +370,9 @@ function renderDomainCards(data, grid) {
     }
     if (data.virustotal) {
         grid.appendChild(createCard('VIRUSTOTAL', [
-            ['evidence', `${data.virustotal.malicious_votes ?? 0} malicious / ${data.virustotal.harmless_votes ?? 0} harmless`],
+            ['evidence', `${data.virustotal.malicious_votes ?? '?'} malicious / ${data.virustotal.harmless_votes ?? '?'} harmless`],
             ['malicious', data.virustotal.malicious_votes, data.virustotal.malicious_votes > 0 ? 'threat' : 'safe'],
+            ['suspicious', data.virustotal.suspicious_votes],
             ['harmless', data.virustotal.harmless_votes, 'safe'],
             ['categories', data.virustotal.categories],
         ]));
@@ -384,7 +388,7 @@ function renderDomainCards(data, grid) {
 function renderURLCards(data, grid) {
     if (data.safe_browsing) {
         grid.appendChild(createCard('GOOGLE SAFE BROWSING', [
-            ['is_safe', data.safe_browsing.is_safe],
+            ['list_match', data.safe_browsing.is_safe == null ? null : !data.safe_browsing.is_safe],
             ['threats', data.safe_browsing.threats],
         ]));
     }
@@ -400,8 +404,8 @@ function renderURLCards(data, grid) {
     if (data.virustotal) {
         grid.appendChild(createCard('VIRUSTOTAL', [
             ['malicious', data.virustotal.malicious_votes, data.virustotal.malicious_votes > 0 ? 'threat' : 'safe'],
-            ['harmless', data.virustotal.harmless_votes, 'safe'],
             ['suspicious', data.virustotal.suspicious_votes],
+            ['harmless', data.virustotal.harmless_votes, 'safe'],
         ]));
     }
 }
@@ -416,6 +420,7 @@ function renderHashCards(data, grid) {
     if (data.virustotal) {
         grid.appendChild(createCard('VIRUSTOTAL', [
             ['malicious', data.virustotal.malicious_votes, data.virustotal.malicious_votes > 0 ? 'threat' : 'safe'],
+            ['suspicious', data.virustotal.suspicious_votes],
             ['harmless', data.virustotal.harmless_votes, 'safe'],
             ['file_type', data.virustotal.file_type],
             ['file_size', data.virustotal.file_size ? `${data.virustotal.file_size} bytes` : null],
@@ -423,14 +428,15 @@ function renderHashCards(data, grid) {
             ['threat_label', data.virustotal.threat_label, data.virustotal.threat_label ? 'threat' : ''],
         ]));
     }
-    if (data.malwarebazaar) {
+    if (data.malware_bazaar) {
         grid.appendChild(createCard('MALWAREBAZAAR', [
-            ['file_name', data.malwarebazaar.file_name],
-            ['file_type', data.malwarebazaar.file_type],
-            ['signature', data.malwarebazaar.signature, data.malwarebazaar.signature ? 'threat' : ''],
-            ['tags', data.malwarebazaar.tags],
-            ['first_seen', data.malwarebazaar.first_seen],
-            ['last_seen', data.malwarebazaar.last_seen],
+            ['found', data.malware_bazaar.found],
+            ['file_name', data.malware_bazaar.file_name],
+            ['file_type', data.malware_bazaar.file_type],
+            ['signature', data.malware_bazaar.signature, data.malware_bazaar.signature ? 'threat' : ''],
+            ['tags', data.malware_bazaar.tags],
+            ['first_seen', data.malware_bazaar.first_seen],
+            ['last_seen', data.malware_bazaar.last_seen],
         ]));
     }
     if (data.circl) {
@@ -482,7 +488,7 @@ function renderHistory() {
         valueEl.textContent = item.value;
 
         const verdictEl = document.createElement('span');
-        const tier = item.tier || (item.isMalicious ? 'high' : 'clean');
+        const tier = item.tier || (item.isMalicious ? 'high' : 'unknown');
         verdictEl.className = `history-verdict tier-${tier}`;
         verdictEl.textContent = window.AhlyxEnrichmentUI.labelForTier(tier);
 

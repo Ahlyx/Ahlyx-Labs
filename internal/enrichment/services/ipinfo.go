@@ -24,7 +24,7 @@ func FetchIPInfo(apiKey, ip string) (*models.GeoLocation, models.SourceMetadata)
 	req, err := http.NewRequest(http.MethodGet,
 		fmt.Sprintf("https://ipinfo.io/%s/json", ip), nil)
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 	req.Header.Set("Authorization", "Bearer "+apiKey)
@@ -32,7 +32,7 @@ func FetchIPInfo(apiKey, ip string) (*models.GeoLocation, models.SourceMetadata)
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 	defer resp.Body.Close()
@@ -44,7 +44,7 @@ func FetchIPInfo(apiKey, ip string) (*models.GeoLocation, models.SourceMetadata)
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 
@@ -55,7 +55,7 @@ func FetchIPInfo(apiKey, ip string) (*models.GeoLocation, models.SourceMetadata)
 		Loc     string `json:"loc"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 

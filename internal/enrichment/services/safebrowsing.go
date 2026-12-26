@@ -39,7 +39,7 @@ func FetchSafeBrowsing(apiKey, targetURL string) (*models.SafeBrowsingData, mode
 
 	body, err := json.Marshal(payload)
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 
@@ -47,14 +47,14 @@ func FetchSafeBrowsing(apiKey, targetURL string) (*models.SafeBrowsingData, mode
 		fmt.Sprintf("%s?key=%s", safeBrowsingURL, apiKey),
 		bytes.NewReader(body))
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 	defer resp.Body.Close()
@@ -66,25 +66,29 @@ func FetchSafeBrowsing(apiKey, targetURL string) (*models.SafeBrowsingData, mode
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 
-	var raw struct {
+	var raw *struct {
 		Matches []struct {
 			ThreatType string `json:"threatType"`
 		} `json:"matches"`
 	}
-	if err := json.Unmarshal(respBody, &raw); err != nil {
-		meta.Error = ptr(err.Error())
+	// Safe Browsing v4 returns {} for a successful no-match.
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(respBody, &fields) != nil || json.Unmarshal(respBody, &raw) != nil || raw == nil || (len(fields) > 0 && raw.Matches == nil) || fields["error"] != nil {
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 
 	threats := []string{}
 	for _, m := range raw.Matches {
-		if m.ThreatType != "" {
-			threats = append(threats, m.ThreatType)
+		if m.ThreatType == "" {
+			meta.Error = ptr("missing threat type")
+			return nil, meta
 		}
+		threats = append(threats, m.ThreatType)
 	}
 
 	meta.Success = true

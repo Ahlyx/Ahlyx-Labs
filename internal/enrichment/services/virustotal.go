@@ -44,7 +44,12 @@ func FetchVirusTotalIP(apiKey, ip string) (*models.VTIPData, models.SourceMetada
 
 	body, err, status := vtGet(apiKey, fmt.Sprintf("%s/%s", vtIPURL, ip))
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
+		return nil, meta
+	}
+	if status == http.StatusNotFound {
+		meta.Success = true
+		meta.Outcome = "not_found"
 		return nil, meta
 	}
 	if status != http.StatusOK {
@@ -69,7 +74,7 @@ func FetchVirusTotalIP(apiKey, ip string) (*models.VTIPData, models.SourceMetada
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 
@@ -79,6 +84,10 @@ func FetchVirusTotalIP(apiKey, ip string) (*models.VTIPData, models.SourceMetada
 		malware = []string{*attrs.PopularThreatClassification.SuggestedThreatLabel}
 	}
 
+	stats := raw.Data.Attributes.LastAnalysisStats
+	if stats.Malicious == nil && stats.Suspicious == nil && stats.Harmless == nil {
+		meta.Outcome = "no_analysis"
+	}
 	meta.Success = true
 	return &models.VTIPData{
 		MaliciousVotes:    attrs.LastAnalysisStats.Malicious,
@@ -98,7 +107,12 @@ func FetchVirusTotalDomain(apiKey, domain string) (*models.DomainVTData, models.
 
 	body, err, status := vtGet(apiKey, fmt.Sprintf("%s/%s", vtDomainURL, domain))
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
+		return nil, meta
+	}
+	if status == http.StatusNotFound {
+		meta.Success = true
+		meta.Outcome = "not_found"
 		return nil, meta
 	}
 	if status != http.StatusOK {
@@ -121,7 +135,7 @@ func FetchVirusTotalDomain(apiKey, domain string) (*models.DomainVTData, models.
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 
@@ -130,6 +144,10 @@ func FetchVirusTotalDomain(apiKey, domain string) (*models.DomainVTData, models.
 		cats = append(cats, v)
 	}
 
+	stats := raw.Data.Attributes.LastAnalysisStats
+	if stats.Malicious == nil && stats.Suspicious == nil && stats.Harmless == nil {
+		meta.Outcome = "no_analysis"
+	}
 	meta.Success = true
 	return &models.DomainVTData{
 		MaliciousVotes:   raw.Data.Attributes.LastAnalysisStats.Malicious,
@@ -153,7 +171,12 @@ func FetchVirusTotalURL(apiKey, targetURL string) (*models.URLVTData, models.Sou
 
 	body, err, status := vtGet(apiKey, fmt.Sprintf("%s/%s", vtURLURL, encoded))
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
+		return nil, meta
+	}
+	if status == http.StatusNotFound {
+		meta.Success = true
+		meta.Outcome = "not_found"
 		return nil, meta
 	}
 	if status != http.StatusOK {
@@ -175,10 +198,14 @@ func FetchVirusTotalURL(apiKey, targetURL string) (*models.URLVTData, models.Sou
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 
+	stats := raw.Data.Attributes.LastAnalysisStats
+	if stats.Malicious == nil && stats.Suspicious == nil && stats.Harmless == nil {
+		meta.Outcome = "no_analysis"
+	}
 	meta.Success = true
 	return &models.URLVTData{
 		MaliciousVotes:   raw.Data.Attributes.LastAnalysisStats.Malicious,
@@ -197,7 +224,12 @@ func FetchVirusTotalHash(apiKey, hash string) (*models.HashVTData, models.Source
 
 	body, err, status := vtGet(apiKey, fmt.Sprintf("%s/%s", vtFileURL, hash))
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
+		return nil, meta
+	}
+	if status == http.StatusNotFound {
+		meta.Success = true
+		meta.Outcome = "not_found"
 		return nil, meta
 	}
 	if status != http.StatusOK {
@@ -225,11 +257,15 @@ func FetchVirusTotalHash(apiKey, hash string) (*models.HashVTData, models.Source
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 
 	attrs := raw.Data.Attributes
+	stats := raw.Data.Attributes.LastAnalysisStats
+	if stats.Malicious == nil && stats.Suspicious == nil && stats.Harmless == nil {
+		meta.Outcome = "no_analysis"
+	}
 	meta.Success = true
 	return &models.HashVTData{
 		MaliciousVotes:   attrs.LastAnalysisStats.Malicious,

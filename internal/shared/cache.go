@@ -13,6 +13,7 @@ const (
 
 // SourceMetadata records the outcome of a single external service call.
 type SourceMetadata struct {
+	Outcome     string    `json:"outcome,omitempty"`
 	Source      string    `json:"source"`
 	Success     bool      `json:"success"`
 	Error       *string   `json:"error"`

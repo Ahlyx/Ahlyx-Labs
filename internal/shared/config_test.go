@@ -53,3 +53,11 @@ func TestURLScanRejectsPublicVisibility(t *testing.T) {
 		t.Fatal("public visibility accepted")
 	}
 }
+
+func TestMalwareBazaarKey(t *testing.T) {
+	t.Setenv("MALWAREBAZAAR_API_KEY", " test-key ")
+	cfg, err := Load()
+	if err != nil || cfg.MalwareBazaarKey != "test-key" {
+		t.Fatal("key not loaded")
+	}
+}

@@ -6,7 +6,11 @@ import (
 )
 
 // httpClient is reused across all service calls.
-var httpClient = &http.Client{Timeout: 10 * time.Second}
+var httpClient = &http.Client{
+	Timeout: 10 * time.Second,
+	// Never forward provider credentials to redirect targets.
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
 
 // sem limits the total number of concurrent outbound API calls to prevent
 // connection pool exhaustion under load (mirrors asyncio.gather semantics

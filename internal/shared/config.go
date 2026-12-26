@@ -15,6 +15,7 @@ type Config struct {
 	Port                        string
 	AbuseIPDBKey                string
 	VirusTotalKey               string
+	MalwareBazaarKey            string
 	IPInfoKey                   string
 	OTXKey                      string
 	GoogleSafeBrowsingKey       string
@@ -53,7 +54,8 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	return &Config{
-		Port: port, AbuseIPDBKey: os.Getenv("ABUSEIPDB_API_KEY"), VirusTotalKey: os.Getenv("VIRUSTOTAL_API_KEY"), IPInfoKey: os.Getenv("IPINFO_API_KEY"), OTXKey: os.Getenv("OTX_API_KEY"),
+		MalwareBazaarKey: strings.TrimSpace(os.Getenv("MALWAREBAZAAR_API_KEY")),
+		Port:             port, AbuseIPDBKey: os.Getenv("ABUSEIPDB_API_KEY"), VirusTotalKey: os.Getenv("VIRUSTOTAL_API_KEY"), IPInfoKey: os.Getenv("IPINFO_API_KEY"), OTXKey: os.Getenv("OTX_API_KEY"),
 		GoogleSafeBrowsingKey: os.Getenv("GOOGLE_SAFE_BROWSING_API_KEY"), URLScanKey: os.Getenv("URLSCAN_API_KEY"), URLScanActiveSubmission: os.Getenv("URLSCAN_ACTIVE_SUBMISSION") == "true", URLScanVisibility: visibility,
 		ServerScannerEnabled: os.Getenv("SERVER_SCANNER_ENABLED") == "true", ServerScannerAllowedTargets: allowedTargets, CloudflareOriginSecret: os.Getenv("CLOUDFLARE_ORIGIN_SECRET"), CacheTTLSeconds: ttl,
 	}, nil
