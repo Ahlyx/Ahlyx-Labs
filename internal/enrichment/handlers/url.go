@@ -40,7 +40,8 @@ func NewURLHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
 			return
 		}
 
-		cacheKey := "url:" + targetURL
+		active := cfg.URLScanActiveSubmission && request.SubmitURLScan
+		cacheKey := urlCacheKey(targetURL, active)
 		if cached, ok := cache.Get(cacheKey); ok {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write(cached)
@@ -69,7 +70,7 @@ func NewURLHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
 			mu.Unlock()
 		}()
 
-		if cfg.URLScanActiveSubmission && request.SubmitURLScan {
+		if active {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -130,4 +131,11 @@ func NewURLHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
 func DeprecatedURLHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeError(w, http.StatusGone, "URL enrichment now requires POST /api/v1/url with a JSON body")
+}
+
+func urlCacheKey(target string, active bool) string {
+	if active {
+		return "url:active:" + target
+	}
+	return "url:passive:" + target
 }

@@ -35,10 +35,10 @@ func FetchCIRCL(hash, hashType string) (*models.CIRCLData, models.SourceMetadata
 
 	// 404 means not found — return a clean "not found" result, not an error.
 	if resp.StatusCode == http.StatusNotFound {
+		meta.Outcome = "not_found"
 		meta.Success = true
 		return &models.CIRCLData{
-			Found:     ptr(false),
-			KnownGood: ptr(false),
+			Found: ptr(false),
 		}, meta
 	}
 
@@ -72,12 +72,12 @@ func FetchCIRCL(hash, hashType string) (*models.CIRCLData, models.SourceMetadata
 	}
 
 	var trustLevel *int
-	var knownGood bool
+	var knownGood *bool
 	if v, ok := raw["hashlookup:trust"]; ok {
 		var t int
 		if json.Unmarshal(v, &t) == nil {
 			trustLevel = ptr(t)
-			knownGood = t >= 75
+			knownGood = ptr(t >= 75)
 		}
 	}
 
@@ -87,6 +87,6 @@ func FetchCIRCL(hash, hashType string) (*models.CIRCLData, models.SourceMetadata
 		FileName:   getStr("FileName", "file_name"),
 		FileSize:   getStr("FileSize", "file_size"),
 		TrustLevel: trustLevel,
-		KnownGood:  ptr(knownGood),
+		KnownGood:  knownGood,
 	}, meta
 }

@@ -23,7 +23,7 @@ func FetchAbuseIPDB(apiKey, ip string) (*models.AbuseData, models.SourceMetadata
 
 	req, err := http.NewRequest(http.MethodGet, abuseIPDBURL, nil)
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 	req.Header.Set("Key", apiKey)
@@ -37,7 +37,7 @@ func FetchAbuseIPDB(apiKey, ip string) (*models.AbuseData, models.SourceMetadata
 	if err != nil {
 		errStr := "Request timed out"
 		if err != http.ErrHandlerTimeout {
-			errStr = err.Error()
+			errStr = "provider request or response failed"
 		}
 		meta.Error = ptr(errStr)
 		return nil, meta
@@ -51,32 +51,36 @@ func FetchAbuseIPDB(apiKey, ip string) (*models.AbuseData, models.SourceMetadata
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 
 	var raw struct {
 		Data struct {
-			AbuseConfidenceScore int     `json:"abuseConfidenceScore"`
-			TotalReports         int     `json:"totalReports"`
+			AbuseConfidenceScore *int    `json:"abuseConfidenceScore"`
+			TotalReports         *int    `json:"totalReports"`
 			LastReportedAt       *string `json:"lastReportedAt"`
 			ISP                  *string `json:"isp"`
 			UsageType            *string `json:"usageType"`
-			IsTor                bool    `json:"isTor"`
+			IsTor                *bool   `json:"isTor"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 
+	if raw.Data.AbuseConfidenceScore == nil || *raw.Data.AbuseConfidenceScore < 0 || *raw.Data.AbuseConfidenceScore > 100 {
+		meta.Error = ptr("missing or invalid abuse score")
+		return nil, meta
+	}
 	meta.Success = true
 	return &models.AbuseData{
-		AbuseScore:   ptr(raw.Data.AbuseConfidenceScore),
-		TotalReports: ptr(raw.Data.TotalReports),
+		AbuseScore:   raw.Data.AbuseConfidenceScore,
+		TotalReports: raw.Data.TotalReports,
 		LastReported: raw.Data.LastReportedAt,
 		ISP:          raw.Data.ISP,
 		UsageType:    raw.Data.UsageType,
-		IsTor:        ptr(raw.Data.IsTor),
+		IsTor:        raw.Data.IsTor,
 	}, meta
 }

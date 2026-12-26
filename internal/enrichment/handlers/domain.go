@@ -99,7 +99,7 @@ func NewDomainHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc 
 			if b, err := json.Marshal(otxRaw); err == nil {
 				var parsed struct {
 					PulseInfo struct {
-						Count  int `json:"count"`
+						Count  *int `json:"count"`
 						Pulses []struct {
 							Name string `json:"name"`
 						} `json:"pulses"`
@@ -113,7 +113,7 @@ func NewDomainHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc 
 						}
 					}
 					otxData = &models.OTXData{
-						PulseCount: ptr(parsed.PulseInfo.Count),
+						PulseCount: parsed.PulseInfo.Count,
 						Pulses:     names,
 					}
 				}

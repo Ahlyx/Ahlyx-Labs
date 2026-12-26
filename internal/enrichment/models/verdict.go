@@ -29,6 +29,9 @@ func (v Verdict) QueryLogValues() (string, bool) {
 // IPVerdict preserves the existing IP composite score and compatibility tiers.
 func IPVerdict(abuse *AbuseData, vt *VTIPData, isTor bool) Verdict {
 	score, tier := ScoreIPThreat(abuse, vt, isTor)
+	if tier == TierUnknown || tier == TierReview || (tier == TierLow && score == 0) {
+		return newVerdict(tier, nil)
+	}
 	return newVerdict(tier, &score)
 }
 
@@ -40,13 +43,17 @@ func DomainVerdict(vt *DomainVTData, otx *OTXData, sources []SourceMetadata) Ver
 	if vtSucceeded && otxSucceeded && vt != nil && otx != nil && hasStrongVirusTotalConsensus(vt.MaliciousVotes, vt.HarmlessVotes, vt.SuspiciousVotes, vt.UndetectedVotes) && positive(otx.PulseCount) {
 		return newVerdict(TierHigh, nil)
 	}
-	if vtSucceeded && vt != nil && positive(vt.MaliciousVotes) {
+	if vtSucceeded && vt != nil && (positive(vt.MaliciousVotes) || positive(vt.SuspiciousVotes)) {
 		return newVerdict(TierReview, nil)
 	}
 	if otxSucceeded && otx != nil && positive(otx.PulseCount) {
 		return newVerdict(TierReview, nil)
 	}
-	return newVerdict(TierClean, nil)
+	if vtSucceeded && vt != nil && otxSucceeded && otx != nil && validCounts(otx.PulseCount) &&
+		negativeAnalysis(vt.MaliciousVotes, vt.HarmlessVotes, vt.SuspiciousVotes, vt.UndetectedVotes) {
+		return newVerdict(TierNoDetections, nil)
+	}
+	return newVerdict(TierUnknown, nil)
 }
 
 // URLVerdict treats explicit Safe Browsing and URLScan findings as HIGH. A
@@ -66,14 +73,18 @@ func URLVerdict(safeBrowsing *SafeBrowsingData, urlscan *URLScanData, vt *URLVTD
 		if positive(vt.MaliciousVotes) || positive(vt.SuspiciousVotes) {
 			return newVerdict(TierReview, nil)
 		}
+		if sourceSucceeded(sources, "google_safe_browsing") && safeBrowsing != nil && safeBrowsing.IsSafe != nil && scanCovered(sources, urlscan) &&
+			negativeAnalysis(vt.MaliciousVotes, vt.HarmlessVotes, vt.SuspiciousVotes, vt.UndetectedVotes) {
+			return newVerdict(TierNoDetections, nil)
+		}
 	}
-	return newVerdict(TierClean, nil)
+	return newVerdict(TierUnknown, nil)
 }
 
 // HashVerdict treats a confirmed MalwareBazaar entry, a VT threat label, or a
 // strong VT consensus as HIGH. CIRCL known-good data remains available to the
 // caller but must not erase independent malicious evidence from other sources.
-func HashVerdict(vt *HashVTData, malwareBazaar *MalwareBazaarData, _ *CIRCLData, sources []SourceMetadata) Verdict {
+func HashVerdict(vt *HashVTData, malwareBazaar *MalwareBazaarData, circl *CIRCLData, sources []SourceMetadata) Verdict {
 	if sourceSucceeded(sources, "malwarebazaar") && hasMalwareBazaarEvidence(malwareBazaar) {
 		return newVerdict(TierHigh, nil)
 	}
@@ -87,8 +98,12 @@ func HashVerdict(vt *HashVTData, malwareBazaar *MalwareBazaarData, _ *CIRCLData,
 		if positive(vt.MaliciousVotes) || positive(vt.SuspiciousVotes) {
 			return newVerdict(TierReview, nil)
 		}
+		if sourceSucceeded(sources, "malwarebazaar") && malwareBazaar != nil && sourceSucceeded(sources, "circl_hashlookup") && circl != nil && circl.Found != nil &&
+			negativeAnalysis(vt.MaliciousVotes, vt.HarmlessVotes, vt.SuspiciousVotes, vt.UndetectedVotes) {
+			return newVerdict(TierNoDetections, nil)
+		}
 	}
-	return newVerdict(TierClean, nil)
+	return newVerdict(TierUnknown, nil)
 }
 
 func positive(value *int) bool {
@@ -107,7 +122,7 @@ func sourceSucceeded(sources []SourceMetadata, name string) bool {
 // hasStrongVirusTotalConsensus requires a malicious majority across every VT
 // verdict-bearing category. Missing categories cannot establish consensus.
 func hasStrongVirusTotalConsensus(malicious, harmless, suspicious, undetected *int) bool {
-	if malicious == nil || harmless == nil || suspicious == nil || undetected == nil {
+	if !validCounts(malicious, harmless, suspicious, undetected) {
 		return false
 	}
 	return *malicious > *harmless+*suspicious+*undetected
@@ -117,6 +132,27 @@ func hasMalwareBazaarEvidence(data *MalwareBazaarData) bool {
 	if data == nil {
 		return false
 	}
-	return (data.Signature != nil && strings.TrimSpace(*data.Signature) != "") ||
+	return data.Found || (data.Signature != nil && strings.TrimSpace(*data.Signature) != "") ||
 		(data.FileName != nil && strings.TrimSpace(*data.FileName) != "")
+}
+
+// Passive requests omit URLScan. An attempted scan must return a verdict.
+func scanCovered(sources []SourceMetadata, scan *URLScanData) bool {
+	for _, s := range sources {
+		if s.Source == "urlscan" {
+			return s.Success && scan != nil && scan.Malicious != nil
+		}
+	}
+	return scan == nil
+}
+func validCounts(values ...*int) bool {
+	for _, v := range values {
+		if v == nil || *v < 0 {
+			return false
+		}
+	}
+	return true
+}
+func negativeAnalysis(m, h, s, u *int) bool {
+	return validCounts(m, h, s, u) && *m == 0 && *s == 0 && *h > 0
 }

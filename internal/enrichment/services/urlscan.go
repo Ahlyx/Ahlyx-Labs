@@ -19,6 +19,10 @@ const (
 func FetchURLScan(apiKey, targetURL, visibility string) (*models.URLScanData, models.SourceMetadata) {
 	meta := models.SourceMetadata{Source: "urlscan", RetrievedAt: time.Now().UTC()}
 
+	if apiKey == "" {
+		meta.Error = ptr("provider not configured")
+		return nil, meta
+	}
 	acquireSem()
 	defer releaseSem()
 
@@ -31,7 +35,7 @@ func FetchURLScan(apiKey, targetURL, visibility string) (*models.URLScanData, mo
 
 	submitReq, err := http.NewRequest(http.MethodPost, urlscanSubmitURL, bytes.NewReader(payload))
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 	submitReq.Header.Set("API-Key", apiKey)
@@ -39,7 +43,7 @@ func FetchURLScan(apiKey, targetURL, visibility string) (*models.URLScanData, mo
 
 	submitResp, err := httpClient.Do(submitReq)
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 	defer submitResp.Body.Close()
@@ -54,7 +58,7 @@ func FetchURLScan(apiKey, targetURL, visibility string) (*models.URLScanData, mo
 
 	submitBody, err := io.ReadAll(submitResp.Body)
 	if err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 
@@ -64,7 +68,7 @@ func FetchURLScan(apiKey, targetURL, visibility string) (*models.URLScanData, mo
 	if err := json.Unmarshal(submitBody, &submitData); err != nil || submitData.UUID == "" {
 		errMsg := "no scan UUID returned"
 		if err != nil {
-			errMsg = err.Error()
+			errMsg = "provider request or response failed"
 		}
 		meta.Error = ptr(errMsg)
 		return nil, meta
@@ -79,13 +83,13 @@ func FetchURLScan(apiKey, targetURL, visibility string) (*models.URLScanData, mo
 		resultReq, err := http.NewRequest(http.MethodGet,
 			fmt.Sprintf("%s%s/", urlscanResultURL, submitData.UUID), nil)
 		if err != nil {
-			meta.Error = ptr(err.Error())
+			meta.Error = ptr("provider request or response failed")
 			return nil, meta
 		}
 
 		resultResp, err := httpClient.Do(resultReq)
 		if err != nil {
-			meta.Error = ptr(err.Error())
+			meta.Error = ptr("provider request or response failed")
 			return nil, meta
 		}
 
@@ -93,7 +97,7 @@ func FetchURLScan(apiKey, targetURL, visibility string) (*models.URLScanData, mo
 			resultBody, err = io.ReadAll(resultResp.Body)
 			resultResp.Body.Close()
 			if err != nil {
-				meta.Error = ptr(err.Error())
+				meta.Error = ptr("provider request or response failed")
 				return nil, meta
 			}
 			break
@@ -109,8 +113,8 @@ func FetchURLScan(apiKey, targetURL, visibility string) (*models.URLScanData, mo
 	var raw struct {
 		Verdicts struct {
 			Overall struct {
-				Malicious bool `json:"malicious"`
-				Score     int  `json:"score"`
+				Malicious *bool `json:"malicious"`
+				Score     *int  `json:"score"`
 			} `json:"overall"`
 			URLScan struct {
 				Categories []string `json:"categories"`
@@ -121,12 +125,16 @@ func FetchURLScan(apiKey, targetURL, visibility string) (*models.URLScanData, mo
 		} `json:"task"`
 	}
 	if err := json.Unmarshal(resultBody, &raw); err != nil {
-		meta.Error = ptr(err.Error())
+		meta.Error = ptr("provider request or response failed")
 		return nil, meta
 	}
 
-	verdict := "clean"
-	if raw.Verdicts.Overall.Malicious {
+	if raw.Verdicts.Overall.Malicious == nil {
+		meta.Error = ptr("missing scan verdict")
+		return nil, meta
+	}
+	verdict := "no detection"
+	if *raw.Verdicts.Overall.Malicious {
 		verdict = "malicious"
 	}
 
@@ -138,8 +146,8 @@ func FetchURLScan(apiKey, targetURL, visibility string) (*models.URLScanData, mo
 	meta.Success = true
 	return &models.URLScanData{
 		Verdict:       ptr(verdict),
-		Score:         ptr(raw.Verdicts.Overall.Score),
-		Malicious:     ptr(raw.Verdicts.Overall.Malicious),
+		Score:         raw.Verdicts.Overall.Score,
+		Malicious:     raw.Verdicts.Overall.Malicious,
 		Categories:    cats,
 		ScreenshotURL: raw.Task.ScreenshotURL,
 	}, meta

@@ -10,7 +10,8 @@
     }
 
     const TIER_LABELS = Object.freeze({
-        clean: '\u2713 CLEAN',
+        unknown: 'UNKNOWN - INSUFFICIENT EVIDENCE',
+        no_detections: 'NO DETECTIONS',
         low: '\u2691 LOW RISK',
         medium: '\u26A0 MEDIUM RISK',
         review: 'REVIEW \u2014 MIXED SIGNALS',
@@ -19,13 +20,16 @@
     });
 
     function labelForTier(tier) {
-        return TIER_LABELS[tier] || TIER_LABELS.clean;
+        return TIER_LABELS[tier] || TIER_LABELS.unknown;
     }
 
     // New API responses carry a backend-computed canonical verdict. The
     // compact fallbacks preserve rendering for an older API during rollout;
     // they deliberately do not recreate provider-specific scoring in the UI.
     function getVerdict(data) {
+        if ((data?.verdict?.tier ?? data?.threat_tier) === 'clean') {
+            return { tier: 'unknown', score: null, isMalicious: false };
+        }
         if (data && data.verdict && typeof data.verdict.tier === 'string') {
             return {
                 tier: data.verdict.tier,
@@ -41,7 +45,7 @@
             };
         }
         const isMalicious = Boolean(data && data.is_malicious === true);
-        return { tier: isMalicious ? 'high' : 'clean', score: null, isMalicious };
+        return { tier: isMalicious ? 'high' : 'unknown', score: null, isMalicious };
     }
 
     global.AhlyxEnrichmentUI = { urlControlState, getVerdict, labelForTier };

@@ -371,12 +371,13 @@ main {
     letter-spacing: 0.05em;
 }
 
-.verdict-banner.tier-clean {
+.verdict-banner.tier-no_detections {
     background: var(--accent-dim);
     border: 1px solid var(--border-accent);
     color: var(--accent);
 }
 
+.verdict-banner.tier-review,
 .verdict-banner.tier-low {
     background: rgba(0, 229, 255, 0.08);
     border: 1px solid var(--dim);
@@ -594,7 +595,7 @@ main {
     border-radius: 2px;
 }
 
-.history-verdict.tier-clean {
+.history-verdict.tier-no_detections {
     color: var(--accent);
 }
 
