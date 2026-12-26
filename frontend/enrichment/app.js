@@ -232,7 +232,9 @@ function renderResults(data, type) {
             const badge = document.createElement('span');
             badge.className = `source-badge ${source.success ? 'success' : 'failed'}`;
             const outcome = { not_found: ' (no record)', no_analysis: ' (no analysis)' };
-            badge.textContent = source.source + (source.success ? outcome[source.outcome] || '' : ' (unavailable)');
+            badge.textContent = source.outcome === 'pending'
+                ? 'URLScan pending - repeat with opt-in after 30 seconds'
+                : source.source + (source.success ? outcome[source.outcome] || '' : ' (unavailable)');
             if (!source.success && source.error) badge.title = source.error;
             sourcesRow.appendChild(badge);
         });

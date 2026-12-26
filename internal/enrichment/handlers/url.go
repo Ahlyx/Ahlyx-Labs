@@ -20,6 +20,7 @@ type urlRequest struct {
 }
 
 func NewURLHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
+	var jobs services.URLScanJobs
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		r.Body = http.MaxBytesReader(w, r.Body, maxURLRequestBodyBytes)
@@ -59,6 +60,7 @@ func NewURLHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
 			sources []models.SourceMetadata
 		)
 
+		var pending bool
 		wg.Add(2)
 
 		go func() {
@@ -74,8 +76,9 @@ func NewURLHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				result, meta := services.FetchURLScan(cfg.URLScanKey, targetURL, cfg.URLScanVisibility)
+				result, meta := jobs.Fetch(r.Context(), cfg.URLScanKey, targetURL, cfg.URLScanVisibility)
 				mu.Lock()
+				pending = meta.Outcome == "pending"
 				urlscan = result
 				sources = append(sources, meta)
 				mu.Unlock()
@@ -115,7 +118,10 @@ func NewURLHandler(cfg *shared.Config, cache *shared.Cache) http.HandlerFunc {
 			writeError(w, http.StatusInternalServerError, "failed to encode response")
 			return
 		}
-		cache.Set(cacheKey, data, sources)
+		// Pending scans must be eligible for retrieval before the partial cache expires.
+		if !pending {
+			cache.Set(cacheKey, data, sources)
+		}
 		if shared.ShouldLogQueryTelemetry(r) {
 			tier, malicious := verdict.QueryLogValues()
 			shared.LogQuery("enrichment", "url", tier, malicious, len(sources), int(time.Since(start).Milliseconds()), 0, 0)
